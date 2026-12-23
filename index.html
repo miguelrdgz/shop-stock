@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Small shop stock keeper</title>
+<meta name="description" content="A stock control tool for a small shop: record sales, deliveries and losses, count the shelves, and see how much to order.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16160f);--ink:light-dark(#191914,#f5f3e4);--soft:light-dark(#5d5c50,#b7b49f);--line:light-dark(#dcd9c8,#3b3a2c);--tag:light-dark(#ffd91a,#ffd91a);--red:light-dark(#c81e16,#ff7d70);--redbg:light-dark(#c81e16,#c81e16);--field:light-dark(#fff,#22221a);--wash:light-dark(#fff8d6,#25241a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Arial Narrow",Arial,sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+h1,h2,h3{font-stretch:80%;font-weight:800;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border:1.5px solid var(--ink);border-radius:4px;background:none;font-weight:600;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--ink);color:var(--bg)}
+input,select,textarea{min-height:44px;width:100%;padding:8px 10px;border:1.5px solid var(--soft);border-radius:4px;background:var(--field)}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+:focus-visible{outline:3px solid #1b6fd1;outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{background:var(--tag);color:#191914;padding-block:26px 22px}
+.top h1{font-size:clamp(34px,5vw,52px)}
+.top .row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:24px;align-items:end}
+.top p{margin:8px 0 0;max-width:46ch}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.keys div{background:#fff;color:#191914;border-radius:4px;padding:10px 12px;box-shadow:0 2px 0 #b99b00}
+.keys b{display:block;font-size:clamp(24px,3.6vw,40px);font-stretch:78%;font-weight:800;line-height:1.05}
+.keys span{font-size:14px}.keys .hot b{color:#c81e16}
+@media(max-width:760px){.top .row{grid-template-columns:minmax(0,1fr);gap:16px}.keys div{padding:8px}.keys span{font-size:13px;line-height:1.25;display:block}}
+</style>
+<header class="top"><div class="in row">
+<div><h1>Shop stock</h1><p>What is on the shelf, what gets lost, and how much to order.</p></div>
+<div class="keys" id="keys" aria-live="polite"></div>
+</div></header>
+
+<style>
+.plan{border-bottom:1px solid var(--line);padding-block:14px}
+.plan .in{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.plan label{flex:1 1 170px;max-width:240px}
+nav{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1.5px solid var(--ink)}
+nav .in{display:flex;gap:4px;overflow-x:auto}
+nav button{border:0;border-radius:0;flex:none;border-bottom:5px solid transparent;padding-inline:12px}
+nav button[aria-selected=true]{border-color:var(--tag);font-weight:800}
+</style>
+<section class="plan"><div class="in">
+<label>Stock must last until<select id="until"><option value="this">End of this month</option><option value="next">End of next month</option><option value="date">Another date</option></select></label>
+<label id="dateL" hidden>Date<input type="date" id="date"></label>
+<label>Extra days, just in case<input type="number" id="safe" min="0" max="60" step="1"></label>
+<button id="undo" disabled>Undo</button>
+</div></section>
+<nav><div class="in" role="tablist" id="tabs"></div></nav>
+
+<style>
+main{padding-block:20px 48px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:end}
+.bar label{flex:1 1 200px}.bar button{flex:none}
+table{width:100%;border-collapse:collapse}
+th{font-size:14px;text-align:start;color:var(--soft);padding:8px 8px;border-bottom:1.5px solid var(--ink)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td b.n{display:block;font-size:17px;font-weight:700;line-height:1.25}
+td small{font-size:13px;color:var(--soft)}
+.r{text-align:end}
+.need{display:inline-block;background:var(--redbg);color:#fff;font-weight:800;padding:2px 9px;border-radius:3px}
+.track{display:block;height:7px;background:var(--line);border-radius:2px;margin-top:4px;max-width:130px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--ink)}.low .track i{background:var(--redbg)}.low .d{color:var(--red);font-weight:700}
+.acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.acts button{padding:4px 10px;font-size:14px}
+.empty{padding:36px 0;color:var(--soft)}
+.sup{margin-bottom:30px}.sup header{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;background:var(--wash);padding:10px 12px;border-radius:4px}
+.sup h2{font-size:24px}
+.qty{max-width:110px;margin-inline-start:auto;text-align:end}
+.why{display:grid;grid-template-columns:minmax(90px,170px) minmax(0,1fr) 84px;gap:10px;align-items:center;margin-bottom:10px}
+.why span{height:26px;background:var(--line);border-radius:3px;overflow:hidden}.why i{display:block;height:100%;background:var(--redbg)}
+h2.h{font-size:26px;margin:4px 0 14px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+.off{color:var(--red);font-weight:700}
+.note{color:var(--soft);max-width:68ch;margin:0 0 16px}
+@media(max-width:760px){.why{grid-template-columns:7.5em minmax(0,1fr) 62px}.two{grid-template-columns:minmax(0,1fr)}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;border:0;padding:4px 0;text-align:start;align-items:center}.stack td::before{content:attr(data-l);color:var(--soft);font-size:14px}.stack td.wide{grid-template-columns:minmax(0,1fr)}.stack td.wide::before{content:none}.acts{justify-content:flex-start}.acts button{min-height:44px}.qty{margin:0}}
+</style>
+<main class="in" id="view"></main>
+
+<style>
+footer{border-top:1px solid var(--line);padding-block:18px 40px;font-size:14px;color:var(--soft)}
+footer textarea{min-height:120px;font-size:16px;margin-block:8px}
+summary{cursor:pointer;font-weight:700;color:var(--ink);padding-block:10px}
+dialog{border:0;border-radius:6px;padding:0;width:min(520px,calc(100vw - 24px));background:var(--bg);color:var(--ink);border-top:10px solid var(--tag)}
+dialog::backdrop{background:#000a}
+dialog form{padding:18px;display:grid;gap:14px}
+dialog h2{font-size:26px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.err{color:var(--red);font-weight:700;margin:0}
+.end{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:4px;font-weight:600;z-index:9;max-width:calc(100vw - 32px)}
+</style>
+<footer><div class="in">
+<p>It starts with sample products. Your changes are saved only in this browser.</p>
+<details><summary>Import or back up products</summary>
+<p>One product per line: code, name, supplier, price, cost, in stock, sold per month, units per box. A code that already exists is updated.</p>
+<label for="csv">Product list</label><textarea id="csv" spellcheck="false"></textarea>
+<div class="end"><button id="copyCsv">Copy my products</button><button id="load" class="go">Import list</button><button id="reset">Start again with samples</button></div>
+<p class="err" id="csvErr" role="alert"></p></details>
+</div></footer>
+<dialog id="dlg"><form id="frm" novalidate></form></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+{
+const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const eur=n=>new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(n);
+const DAY=864e5, KEY='shop-stock-1', WHY=['Expired','Damaged','Stolen','Other'];
+const TABS=[['stock','Stock'],['order','Order list'],['count','Count shelves'],['loss','Losses'],['log','History']];
+const samples=()=>{
+  const p=[['84100011','Still water 50 cl','Fonts Drinks',1,.32,46,140,24],['84100028','Orange soda 33 cl','Fonts Drinks',1.5,.61,18,95,24],['84100035','Energy drink 25 cl','Fonts Drinks',1.8,.88,31,60,24],['84100110','Salted crisps 45 g','Dolmar Snacks',1.4,.7,9,80,20],['84100127','Chocolate bar','Dolmar Snacks',1.3,.62,52,75,24],['84100134','Mint chewing gum','Dolmar Snacks',1.2,.55,40,110,16],['84100141','Mixed nuts 100 g','Dolmar Snacks',2.4,1.25,14,22,10],['84100219','Blue ballpoint pen','Paper Nord',.8,.28,63,35,50],['84100226','A5 notebook','Paper Nord',2.95,1.4,11,12,6],['84100233','AA batteries, 4 pack','Paper Nord',4.5,2.3,5,16,10]];
+  const now=Date.now(),l=[[1,'84100110','loss',4,'Expired'],[3,'84100028','loss',2,'Damaged'],[5,'84100134','loss',6,'Stolen'],[8,'84100127','loss',3,'Expired'],[11,'84100233','loss',1,'Stolen'],[13,'84100011','loss',5,'Damaged']];
+  return {p:p.map(a=>({id:a[0],name:a[1],sup:a[2],price:a[3],cost:a[4],qty:a[5],month:a[6],pack:a[7]})),log:l.map(a=>({t:now-a[0]*DAY,id:a[1],name:p.find(x=>x[0]===a[1])[1],type:a[2],n:a[3],why:a[4],val:a[3]*p.find(x=>x[0]===a[1])[4]})),until:'',date:'',safe:3};
+};
+let S; try{S=JSON.parse(localStorage.getItem(KEY))}catch{} if(!S?.p)S=samples();
+let past=[],tab='stock',q='',sup='',draft={},adj={},tt;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const change=(msg,f)=>{past.push(JSON.stringify(S));if(past.length>40)past.shift();f();save();draw();toast(msg)};
+const toast=m=>{const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3200)};
+const mid=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
+const target=()=>{const n=new Date(),end=k=>new Date(n.getFullYear(),n.getMonth()+1+k,0);
+  const u=S.until||((end(0)-mid(n))/DAY<9?'next':'this');
+  if(u==='date'){const a=(S.date||'').split('-').map(Number);if(a.length===3&&a[0]>2000){const d=new Date(a[0],a[1]-1,a[2]);return d<mid(n)?mid(n):d}return end(0)}
+  return end(u==='next'?1:0)};
+const days=()=>Math.round((target()-mid(new Date()))/DAY)+1;
+const lost=()=>S.log.filter(x=>x.type==='loss'&&Date.now()-x.t<30*DAY);
+const calc=p=>{
+  const l=lost().filter(x=>x.id===p.id).reduce((a,x)=>a+x.n,0), rate=p.month?Math.min(.3,l/p.month):0, d=p.month/30*(1+rate);
+  const need=d*(days()+ +S.safe)-p.qty, pack=Math.max(1,p.pack||1), order=need>0.001?Math.ceil(need/pack)*pack:0;
+  return {l,d,lasts:d?Math.floor(p.qty/d):Infinity,order};
+};
+const ago=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+
+const V={
+stock(){
+  const sups=[...new Set(S.p.map(p=>p.sup))].sort(), s=q.trim().toLowerCase();
+  const rows=S.p.filter(p=>(!sup||p.sup===sup)&&(!s||(p.name+' '+p.id+' '+p.sup).toLowerCase().includes(s))).map(p=>[p,calc(p)]).sort((a,b)=>a[1].lasts-b[1].lasts);
+  return `<div class="bar"><label>Search by name or scan a code<input id="q" value="${esc(q)}" autocomplete="off"></label><label>Supplier<select id="sup"><option value="">All suppliers</option>${sups.map(x=>`<option${x===sup?' selected':''}>${esc(x)}</option>`).join('')}</select></label><button class="go" data-a="new">Add product</button></div>`+
+  (rows.length?`<table class="stack"><thead><tr><th>Product</th><th>Supplier</th><th class="r">Price</th><th class="r">In stock</th><th>Lasts</th><th class="r">Lost, 30 days</th><th class="r">To order</th><th></th></tr></thead><tbody>${rows.map(([p,c])=>`<tr class="${c.order?'low':''}"><td class="wide"><b class="n">${esc(p.name)}</b><small class="num">${esc(p.id)}</small></td><td data-l="Supplier">${esc(p.sup)}</td><td data-l="Price" class="r num">${eur(p.price)}</td><td data-l="In stock" class="r num"><b>${p.qty}</b></td><td data-l="Lasts"><div><span class="d">${c.lasts===Infinity?'No sales':c.lasts+(c.lasts===1?' day':' days')}</span><span class="track"><i style="width:${Math.min(100,(c.lasts/days())*100)}%"></i></span></div></td><td data-l="Lost, 30 days" class="r num">${c.l||0}</td><td data-l="To order" class="r num"><span>${c.order?`<span class="need">${c.order}</span>`:'0'}</span></td><td class="wide"><div class="acts">${[['sale','Sale'],['in','Delivery'],['loss','Loss'],['edit','Edit']].map(a=>`<button data-a="${a[0]}" data-id="${esc(p.id)}" aria-label="${a[1]}: ${esc(p.name)}">${a[1]}</button>`).join('')}</div></td></tr>`).join('')}</tbody></table>`:`<p class="empty">No product matches. Clear the search or add it as a new product.</p>`);
+},
+order(){
+  const g={}; S.p.forEach(p=>{const o=calc(p).order;if(o)(g[p.sup]??=[]).push([p,adj[p.id]??o])});
+  const k=Object.keys(g).sort();
+  return k.length?`<p class="note">Enough stock until ${target().toLocaleDateString('en-GB',{day:'numeric',month:'long'})}, plus ${+S.safe} extra days. It counts what you usually sell and lose, and rounds up to full boxes. You can change any quantity.</p>`+k.map(s=>`<section class="sup"><header><div><h2>${esc(s)}</h2><span class="num">${eur(g[s].reduce((a,[p,o])=>a+o*p.cost,0))} at cost</span></div><div class="acts"><button data-a="copy" data-id="${esc(s)}">Copy order</button><button class="go" data-a="arrived" data-id="${esc(s)}">It has arrived</button></div></header><table class="stack"><thead><tr><th>Product</th><th class="r">In stock</th><th class="r">Per box</th><th class="r">Cost</th><th class="r">Order</th></tr></thead><tbody>${g[s].map(([p,o])=>`<tr><td class="wide"><b class="n">${esc(p.name)}</b><small class="num">${esc(p.id)}</small></td><td data-l="In stock" class="r num">${p.qty}</td><td data-l="Per box" class="r num">${p.pack}</td><td data-l="Cost" class="r num">${eur(o*p.cost)}</td><td data-l="Order" class="r"><input class="qty num" type="number" min="0" step="1" id="adj${esc(p.id)}" data-adj="${esc(p.id)}" value="${o}" aria-label="Order: ${esc(p.name)}"></td></tr>`).join('')}</tbody></table></section>`).join(''):`<p class="empty">Nothing to order. Every product lasts until the date you chose.</p>`;
+},
+count(){
+  return `<p class="note">Write what you really see on the shelf and leave the rest empty. When you save, the stock is corrected and missing units are recorded as a loss.</p><table class="stack"><thead><tr><th>Product</th><th class="r">System says</th><th class="r">You count</th><th class="r">Difference</th></tr></thead><tbody>${S.p.map(p=>`<tr><td class="wide"><b class="n">${esc(p.name)}</b><small class="num">${esc(p.id)}</small></td><td data-l="System says" class="r num">${p.qty}</td><td data-l="You count" class="r"><input class="qty num" type="number" min="0" step="1" inputmode="numeric" id="cnt${esc(p.id)}" data-cnt="${esc(p.id)}" value="${esc(draft[p.id]??'')}" aria-label="Count: ${esc(p.name)}"></td><td data-l="Difference" class="r num"><span id="dif${esc(p.id)}">${dif(p)}</span></td></tr>`).join('')}</tbody></table><div class="bar" style="margin-top:16px;justify-content:space-between"><b id="acc">${acc()}</b><button class="go" data-a="savecount">Save count</button></div>`;
+},
+loss(){
+  const l=lost(), sum=a=>a.reduce((x,y)=>x+y.val,0), tot=sum(l);
+  if(!l.length)return `<p class="empty">No losses in the last 30 days.</p>`;
+  const by=f=>Object.entries(l.reduce((o,x)=>((o[f(x)]??=[]).push(x),o),{})).map(([k,a])=>[k,sum(a),a.reduce((x,y)=>x+y.n,0)]).sort((a,b)=>b[1]-a[1]);
+  const bars=a=>{const m=Math.max(...a.map(x=>x[1]),.01);return a.map(x=>`<div class="why"><b>${esc(x[0])}</b><span><i style="width:${x[1]/m*100}%"></i></span><div class="r num">${eur(x[1])}</div></div>`).join('')};
+  const top=by(x=>x.name)[0], pr=S.p.find(p=>p.name===top[0]), mar=pr?pr.price-pr.cost:0;
+  return `<h2 class="h">${eur(tot)} lost in the last 30 days</h2>`+(mar>0?`<p class="note">The most expensive loss is ${esc(top[0])}. To earn back that ${eur(top[1])}, you have to sell ${Math.ceil(top[1]/mar)} more of them.</p>`:'')+`<div class="two"><section><h3 style="margin-bottom:12px">Why it was lost</h3>${bars(by(x=>x.why))}</section><section><h3 style="margin-bottom:12px">Which products</h3>${bars(by(x=>x.name).slice(0,8))}</section></div>`;
+},
+log(){
+  const T={sale:'Sale',in:'Delivery',loss:'Loss',plus:'Found at count'};
+  return S.log.length?`<table class="stack"><thead><tr><th>When</th><th>Product</th><th>What</th><th class="r">Units</th></tr></thead><tbody>${[...S.log].sort((a,b)=>b.t-a.t).slice(0,100).map(x=>`<tr><td data-l="When">${ago(x.t)}</td><td data-l="Product">${esc(x.name)}</td><td data-l="What">${T[x.type]}${x.why?': '+esc(x.why.toLowerCase()):''}</td><td data-l="Units" class="r num">${x.type==='in'||x.type==='plus'?'+':'−'}${x.n}</td></tr>`).join('')}</tbody></table>`:`<p class="empty">Nothing recorded yet.</p>`;
+}};
+const whole=v=>/^\d+$/.test(String(v).trim());
+const dif=p=>{const v=draft[p.id];if(v===undefined||v==='')return'';if(!whole(v))return'<span class="off">Whole number</span>';const n=v-p.qty;return n?`<span class="off">${n>0?'+':'−'}${Math.abs(n)}</span>`:'Correct'};
+const acc=()=>{const c=S.p.filter(p=>whole(draft[p.id]??''));return c.length?`${c.filter(p=>+draft[p.id]===p.qty).length} of ${c.length} counted products are correct`:'Nothing counted yet'};
+function draw(){
+  const o=S.p.map(p=>[p,calc(p).order]).filter(x=>x[1]), l=lost();
+  $('keys').innerHTML=[['hot',o.length,o.length===1?'product to order':'products to order'],['',eur(o.reduce((a,[p,n])=>a+(adj[p.id]??n)*p.cost,0)),'cost of that order'],['',eur(l.reduce((a,x)=>a+x.val,0)),'lost in 30 days']].map(k=>`<div class="${k[0]}"><b class="num">${k[1]}</b><span>${k[2]}</span></div>`).join('');
+  $('tabs').innerHTML=TABS.map(t=>`<button role="tab" id="t-${t[0]}" aria-selected="${t[0]===tab}" data-tab="${t[0]}">${t[1]}</button>`).join('');
+  const n=new Date();$('until').value=S.until||((new Date(n.getFullYear(),n.getMonth()+1,0)-mid(n))/DAY<9?'next':'this');
+  $('dateL').hidden=$('until').value!=='date';$('date').value=S.date;if(document.activeElement!==$('safe'))$('safe').value=S.safe;
+  $('undo').disabled=!past.length;
+  $('view').innerHTML=V[tab]();
+}
+let dl=null;
+const form=(kind,p,vals)=>{
+  dl={kind,id:p?.id}; const e=kind==='new'||kind==='edit', v=vals||p||{pack:1};
+  const f=(k,l,x='')=>`<label>${l}<input id="f-${k}" name="${k}" value="${esc(v[k]??'')}" ${x}></label>`;
+  $('frm').innerHTML=e?`<h2>${kind==='new'?'Add product':'Edit product'}</h2>${f('name','Product name')}<div class="g2">${f('id','Product code')}${f('sup','Supplier','list="sups"')}${f('price','Selling price, €','inputmode="decimal"')}${f('cost','What you pay, €','inputmode="decimal"')}${f('qty','In stock','inputmode="numeric"')}${f('month','Usually sold per month','inputmode="numeric"')}${f('pack','Units per box','inputmode="numeric"')}</div><datalist id="sups">${[...new Set(S.p.map(x=>x.sup))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><p class="err" id="ferr" role="alert"></p><div class="end">${kind==='edit'?'<button type="button" data-a="del">Delete</button>':''}<button type="button" data-a="close">Cancel</button><button class="go">Save</button></div>`
+  :`<h2>${{sale:'Record a sale',in:'Record a delivery',loss:'Record a loss'}[kind]}</h2><p style="margin:0">${esc(p.name)}, ${p.qty} in stock</p>${f('n','Units','inputmode="numeric" autocomplete="off"')}${kind==='loss'?`<label>Why<select id="f-why" name="why"><option value="">Choose a reason</option>${WHY.map(w=>`<option${w===v.why?' selected':''}>${w}</option>`).join('')}</select></label>`:''}<p class="err" id="ferr" role="alert"></p><div class="end"><button type="button" data-a="close">Cancel</button><button class="go">Save</button></div>`;
+  if(!$('dlg').open)$('dlg').showModal(); const i=$('f-'+(e?'name':'n')); if(!e&&!vals)i.value=1; i.focus(); i.select();
+};
+const num=s=>{s=String(s).trim().replace('€','').trim();if(/^\d+,\d{1,2}$/.test(s))s=s.replace(',','.');return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+const check=(o,old)=>{
+  if(!o.name)return'Write the product name.';if(!o.id)return'Write the product code.';if(!o.sup)return'Write the supplier.';
+  if(o.id!==old&&S.p.some(p=>p.id===o.id))return'Another product already has this code.';
+  for(const[k,l]of[['price','selling price'],['cost','cost'],['qty','stock'],['month','monthly sales'],['pack','units per box']])if(!(o[k]>=0))return`Check the ${l}: use a number, such as ${k==='price'||k==='cost'?'1.50':'12'}.`;
+  if(!Number.isInteger(o.qty)||!Number.isInteger(o.pack)||o.pack<1)return'Stock and units per box must be whole numbers, and a box has at least 1 unit.';
+  return'';
+};
+const read=a=>({id:String(a.id).trim(),name:String(a.name).trim(),sup:String(a.sup).trim(),price:num(a.price),cost:num(a.cost),qty:num(a.qty),month:num(a.month),pack:num(a.pack)});
+const add=(p,type,n,why)=>{p.qty+=type==='in'||type==='plus'?n:-n;S.log.push({t:Date.now(),id:p.id,name:p.name,type,n,why:why||'',val:n*p.cost})};
+$('frm').addEventListener('submit',e=>{
+  e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),k=dl.kind;
+  if(k==='new'||k==='edit'){const o=read(d),er=check(o,dl.id);if(er){$('ferr').textContent=er;return}
+    const id=dl.id;$('dlg').close();change(k==='new'?'Product added':'Product saved',()=>{if(k==='new')S.p.push(o);else{S.p[S.p.findIndex(p=>p.id===id)]=o;S.log.forEach(x=>{if(x.id===id){x.id=o.id;x.name=o.name}})}})}
+  else{const p=S.p.find(p=>p.id===dl.id),n=+d.n;if(!whole(d.n)||n<1){$('ferr').textContent='Write a whole number, 1 or more.';return}
+    if(k==='loss'&&!d.why){$('ferr').textContent='Choose a reason for the loss.';return}
+    if(k!=='in'&&n>p.qty){$('ferr').textContent=`The system only has ${p.qty}. If there are more on the shelf, use Count shelves first.`;return}
+    $('dlg').close();change({sale:'Sale',in:'Delivery',loss:'Loss'}[k]+' recorded',()=>add(p,k,n,d.why))}
+});
+$('dlg').addEventListener('close',()=>dl=null);
+const copy=async(t,m)=>{try{await navigator.clipboard.writeText(t);toast(m)}catch{toast('Copying is blocked here. Select the text by hand.')}};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.tab){tab=b.dataset.tab;draw();return}
+  const a=b.dataset.a,id=b.dataset.id,p=S.p.find(p=>p.id===id);
+  if(['sale','in','loss','edit'].includes(a))form(a,p);
+  else if(a==='new')form('new');
+  else if(a==='close')$('dlg').close();
+  else if(a==='del'){const x=dl.id;$('dlg').close();change('Product deleted. Undo brings it back.',()=>S.p=S.p.filter(p=>p.id!==x))}
+  else if(a==='copy'||a==='arrived'){
+    const L=S.p.filter(p=>p.sup===id).map(p=>[p,adj[p.id]??calc(p).order]).filter(([p,o])=>calc(p).order&&o>0);
+    if(a==='copy')copy(`Order for ${id}\n`+L.map(([p,o])=>`${o} x ${p.name} (${p.id})`).join('\n'),'Order copied');
+    else change('Delivery added to stock',()=>L.forEach(([p,o])=>{add(p,'in',o);delete adj[p.id]}))}
+  else if(a==='savecount'){
+    const c=S.p.filter(p=>(draft[p.id]??'')!=='');if(!c.length){toast('Count at least one product first.');return}
+    if(c.some(p=>!whole(draft[p.id]))){toast('Use whole numbers in the count.');return}
+    const w=c.filter(p=>+draft[p.id]!==p.qty).length;
+    change(w?`Count saved. ${w} corrected.`:'Count saved. Everything was correct.',()=>{c.forEach(p=>{const n=draft[p.id]-p.qty;if(n<0)add(p,'loss',-n,'Missing at count');if(n>0)add(p,'plus',n)});draft={}})}
+});
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='q'){q=t.value;const c=t.selectionStart;draw();$('q').focus();$('q').setSelectionRange(c,c)}
+  else if(t.dataset.cnt){draft[t.dataset.cnt]=t.value;$('dif'+t.dataset.cnt).innerHTML=dif(S.p.find(p=>p.id===t.dataset.cnt));$('acc').textContent=acc()}
+});
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='sup'&&!t.closest('dialog')){sup=t.value;draw()}
+  else if(t.dataset.adj){if(whole(t.value))adj[t.dataset.adj]=+t.value;else toast('Use a whole number.');draw()}
+  else if(t.id==='until'){S.until=t.value;adj={};save();draw()}
+  else if(t.id==='date'){S.date=t.value;adj={};save();draw()}
+  else if(t.id==='safe'){S.safe=Math.min(60,Math.max(0,Math.round(+t.value||0)));adj={};save();t.value=S.safe;draw()}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='q'){const p=S.p.find(p=>p.id===e.target.value.trim());if(p){e.preventDefault();q='';draw();form('sale',p)}}});
+$('undo').onclick=()=>{if(past.length){S=JSON.parse(past.pop());adj={};save();draw();toast('Undone')}};
+const cell=v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;
+$('copyCsv').onclick=()=>{const t=S.p.map(p=>[p.id,p.name,p.sup,p.price,p.cost,p.qty,p.month,p.pack].map(cell).join(',')).join('\n');$('csv').value=t;copy(t,'Products copied')};
+$('load').onclick=()=>{
+  const L=$('csv').value.split('\n').filter(x=>x.trim()),out=[];
+  if(!L.length){$('csvErr').textContent='Paste a list first.';return}
+  for(let i=0;i<L.length;i++){const c=[...L[i].matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map(m=>m[1]!==undefined?m[1].replace(/""/g,'"'):m[2]);
+    const o=read({id:c[0]??'',name:c[1]??'',sup:c[2]??'',price:c[3]??'',cost:c[4]??'',qty:c[5]??'',month:c[6]??'',pack:c[7]??''}),er=check(o,o.id);if(er){$('csvErr').textContent=`Line ${i+1}: ${er}`;return}out.push(o)}
+  $('csvErr').textContent='';change(`${out.length} products imported`,()=>out.forEach(o=>{const i=S.p.findIndex(p=>p.id===o.id);i<0?S.p.push(o):S.p[i]=o}));
+};
+$('reset').onclick=()=>change('Sample products are back',()=>{S=samples();draft={};adj={};q='';sup=''});
+draw();
+}
+</script>
+</body></html>
